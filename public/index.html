@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChatBall — talk football with a stranger</title>
+<meta name="description" content="Anonymous one-tap chat with a random football fan. Pick your club, get matched, talk football. No names, no sign-up, nothing saved.">
+<meta name="theme-color" content="#1f7a3a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: matchday banter, warm and quick
+   IDEA: the pitch at kick-off, two players and one ball
+   PICTURE: striped grass pitch, two fans passing the ball
+   COLOUR and TYPE: grass green, chalk white, yellow-card accent; Anton + Inter
+   LAYOUT: one centred column; chat fills the screen like a scoreboard + pitch */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7ef,#0b1a10);--card:light-dark(#fff,#13261a);--ink:light-dark(#10231a,#eaf3ea);--mute:light-dark(#5a6b60,#9fb3a4);--g1:#1f7a3a;--g2:#23873f;--line:light-dark(#dfe7da,#22382a);--y:#ffd21f;--yink:#2a2200;--me:light-dark(#1f7a3a,#2f9b4f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Anton,Impact,sans-serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance;letter-spacing:.01em}
+button,input{font:inherit}
+.btn{min-height:48px;padding:0 22px;border-radius:12px;border:2px solid var(--yink);background:var(--y);color:var(--yink);font-weight:700;cursor:pointer;box-shadow:0 3px 0 var(--yink)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--yink)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line);box-shadow:none}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px max(4vw,16px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-family:Anton,sans-serif;font-size:22px}
+.brand svg{width:32px;height:32px}
+.live{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#2fbf5a;box-shadow:0 0 0 4px #2fbf5a33}
+.dot.off{background:#999;box-shadow:none}
+</style>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f7a3a"/><circle cx="16" cy="16" r="9" fill="#fff"/><path d="M16 10.5l4 2.9-1.5 4.7h-5L12 13.4z" fill="#10231a"/></svg>ChatBall</div>
+  <div class="live"><span class="dot off" id="dot"></span><span id="online">Connecting…</span></div>
+</header>
+
+<style>
+.home{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px);text-align:center}
+.pitch{width:100%;aspect-ratio:16/8;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #0b3a1a33;margin-bottom:28px}
+.pitch svg{width:100%;height:100%;display:block}
+.ball{animation:pass 2.6s ease-in-out infinite alternate}
+@keyframes pass{from{transform:translateX(0)}to{transform:translateX(310px)}}
+.home h1{font-size:clamp(36px,7vw,56px)}
+.lede{color:var(--mute);max-width:520px;margin:14px auto 24px}
+.club{display:flex;flex-direction:column;gap:10px;align-items:center;margin-bottom:22px}
+.club label{font-weight:700;font-size:15px}
+.club input{width:min(340px,100%);min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;font-size:16px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--g1);color:#fff;border-color:var(--g1)}
+.rules{font-size:13px;color:var(--mute);margin-top:18px}
+.note{margin:20px auto 0;max-width:520px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--mute)}
+</style>
+<main class="home" id="home">
+  <div class="pitch"><svg viewBox="0 0 480 240" aria-hidden="true">
+    <defs><pattern id="st" width="80" height="240" patternUnits="userSpaceOnUse"><rect width="40" height="240" fill="#1f7a3a"/><rect x="40" width="40" height="240" fill="#23873f"/></pattern></defs>
+    <rect width="480" height="240" fill="url(#st)"/>
+    <g fill="none" stroke="#ffffffcc" stroke-width="2.5"><rect x="14" y="14" width="452" height="212"/><line x1="240" y1="14" x2="240" y2="226"/><circle cx="240" cy="120" r="34"/><rect x="14" y="70" width="52" height="100"/><rect x="414" y="70" width="52" height="100"/></g>
+    <g><ellipse cx="85" cy="152" rx="22" ry="6" fill="#0003"/><circle cx="85" cy="112" r="18" fill="#fff"/><rect x="69" y="128" width="32" height="24" rx="10" fill="#fff"/><text x="85" y="146" text-anchor="middle" font-family="Anton" font-size="14" fill="#1f7a3a">YOU</text></g>
+    <g><ellipse cx="395" cy="152" rx="22" ry="6" fill="#0003"/><circle cx="395" cy="112" r="18" fill="#ffd21f"/><rect x="379" y="128" width="32" height="24" rx="10" fill="#ffd21f"/><text x="395" y="146" text-anchor="middle" font-family="Anton" font-size="18" fill="#2a2200">?</text></g>
+    <g class="ball"><circle cx="85" cy="176" r="8" fill="#fff" stroke="#10231a" stroke-width="1.5"/><path d="M85 172l3 2.2-1.2 3.6h-3.6L82 174.2z" fill="#10231a"/></g>
+  </svg></div>
+  <h1>Talk football with a stranger.</h1>
+  <p class="lede">Pick your club, tap once, and you're matched with a random fan for an anonymous, text-only chat. No names, no sign-up, nothing saved.</p>
+  <div class="club">
+    <label for="clubIn">Who do you support?</label>
+    <input id="clubIn" maxlength="28" placeholder="Type your club or pick one" autocomplete="off">
+    <div class="chips" id="chips"></div>
+  </div>
+  <button class="btn" id="go" disabled>Find a fan</button>
+  <p class="rules">Be a good sport: banter yes, abuse no. Leave any chat with Full time.</p>
+  <p class="note hide" id="noRoom">Can't reach the ChatBall server right now. Retrying…</p>
+</main>
+
+<style>
+.wait{max-width:520px;margin:0 auto;padding:60px 16px;text-align:center}
+.wait h2{font-size:clamp(30px,6vw,44px);margin:26px 0 10px}
+.wait p{color:var(--mute);margin:0 0 24px}
+.bounce{width:64px;height:64px;margin:0 auto;animation:bo .7s cubic-bezier(.3,0,.6,1) infinite alternate}
+@keyframes bo{from{transform:translateY(0)}to{transform:translateY(-36px) rotate(160deg)}}
+</style>
+<section class="wait hide" id="wait">
+  <svg class="bounce" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="#fff" stroke="#10231a" stroke-width="3"/><path d="M32 20l11 8-4 13H25l-4-13z" fill="#10231a"/></svg>
+  <h2>Looking for a fan…</h2>
+  <p id="waitMsg">Hang tight, we're scanning the stands.</p>
+  <button class="btn ghost" id="cancel">Cancel</button>
+</section>
+
+<style>
+.chat{display:flex;flex-direction:column;height:calc(100dvh - 58px);max-width:820px;margin:0 auto}
+.board{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:12px 16px;background:var(--g1);color:#fff}
+.side{display:flex;flex-direction:column;line-height:1.2}
+.side b{font-family:Anton,sans-serif;font-weight:400;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side small{opacity:.8;font-size:13px}
+.side.r{text-align:right}
+.vs{font-family:Anton,sans-serif;background:var(--y);color:var(--yink);padding:4px 10px;border-radius:8px;font-size:16px}
+.log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:78%;padding:9px 13px;border-radius:16px;overflow-wrap:anywhere;white-space:pre-wrap}
+.m.me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:4px}
+.m.them{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.sys{align-self:center;text-align:center;font-size:14px;color:var(--mute);max-width:90%}
+.q{align-self:stretch;background:var(--y);color:var(--yink);border-radius:12px;padding:10px 14px;font-weight:600;text-align:center}
+.q small{display:block;font-weight:500;opacity:.75;font-size:13px}
+.typing{height:22px;padding:0 18px;font-size:13px;color:var(--mute)}
+.bar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--card);padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.bar input{flex:1;min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;font-size:16px}
+.tools{display:flex;gap:8px;padding:8px 12px 0;background:var(--card);border-top:1px solid var(--line);flex-wrap:wrap}
+.tools .btn{min-height:40px;padding:0 14px;font-size:14px}
+.tools .end{margin-left:auto}
+</style>
+<section class="chat hide" id="chat">
+  <div class="board"><div class="side"><b id="myClub">You</b><small>You</small></div><span class="vs">VS</span><div class="side r"><b id="theirClub">Stranger</b><small>Stranger</small></div></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <div class="typing" id="typing"></div>
+  <div class="tools">
+    <button class="btn ghost" id="qBtn">Kick-off question</button>
+    <button class="btn ghost" id="next">Next fan</button>
+    <button class="btn ghost end" id="end">Full time</button>
+  </div>
+  <form class="bar" id="form"><input id="msg" maxlength="500" placeholder="Say something about football…" autocomplete="off"><button class="btn" id="send">Send</button></form>
+</section>
+
+<script src="/app.js"></script>
+</body>
+</html>
