@@ -1,10 +1,8 @@
 services:
   - type: web
-    name: chatball
+    name: postazy
     runtime: node
-    plan: free          # change to "starter" ($7/month) so it never sleeps
+    plan: free          # change to "starter" so it never sleeps
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /healthz
-    domains:
-      - chatball.thesportzine.com

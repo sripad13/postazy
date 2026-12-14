@@ -1,23 +1,117 @@
-// ChatBall server: serves the website and matches fans over WebSockets.
-// Messages are relayed straight to the partner and never stored.
+// Postazy server: serves the website and a small JSON API for drafts.
+// Plain Node.js, no dependencies. Drafts live in memory and reset on restart.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 8787;
 const PUBLIC = path.join(__dirname, "public");
-const QN = 12;              // number of kick-off questions in public/app.js (QS array)
-const REMATCH_GAP = 15000;  // ms before the same two fans can be matched again
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
+const MAX_LINE = 280;
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 
-const clean = s => String(s || "").replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯]/g, "").trim().slice(0, 28);
+// Networks and the time slot each one posts at (24h clock, local server time).
+const NETWORKS = [
+  { id: "instagram", name: "Instagram", limit: 2200, slot: [11, 30] },
+  { id: "facebook", name: "Facebook", limit: 5000, slot: [18, 0] },
+  { id: "x", name: "X", limit: 280, slot: [9, 30] },
+  { id: "linkedin", name: "LinkedIn", limit: 3000, slot: [9, 0] }
+];
 
-/* static files */
-const server = http.createServer((req, res) => {
+const drafts = new Map(); // id -> draft
+
+const clean = (s) => String(s || "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim();
+
+// Turns one line into a draft for each network. This is a template for now;
+// AI writing can replace makeText later without changing the API.
+function makeText(network, line, business) {
+  const core = line.replace(/[.!?]+$/, "");
+  switch (network.id) {
+    case "instagram": return `${core}. See you soon.`;
+    case "facebook": return `${core}. Come by and say hello${business ? ` at ${business}` : ""}.`;
+    case "x": return core;
+    case "linkedin": return `Quick update from our team: ${core}.`;
+    default: return core;
+  }
+}
+
+function nextSlot([hour, minute], from = new Date()) {
+  const d = new Date(from);
+  d.setHours(hour, minute, 0, 0);
+  if (d <= from) d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
+function planWeek(line, business) {
+  const created = [];
+  for (const n of NETWORKS) {
+    let text = makeText(n, line, business);
+    if (text.length > n.limit) text = text.slice(0, n.limit - 1).trimEnd() + "…";
+    const draft = {
+      id: crypto.randomUUID(),
+      network: n.id,
+      networkName: n.name,
+      text,
+      status: "waiting", // waiting -> scheduled
+      scheduledFor: nextSlot(n.slot),
+      createdAt: new Date().toISOString()
+    };
+    drafts.set(draft.id, draft);
+    created.push(draft);
+  }
+  return created;
+}
+
+const list = () => [...drafts.values()].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
+
+function json(res, code, body) {
+  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (c) => { data += c; if (data.length > 10000) { reject(new Error("too large")); req.destroy(); } });
+    req.on("end", () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
+  });
+}
+
+async function api(req, res, url) {
+  if (req.method === "GET" && url.pathname === "/api/drafts") return json(res, 200, { drafts: list() });
+
+  if (req.method === "POST" && url.pathname === "/api/plan") {
+    const body = await readBody(req).catch(() => null);
+    if (!body) return json(res, 400, { error: "Send JSON." });
+    const line = clean(body.line).slice(0, MAX_LINE);
+    if (!line) return json(res, 400, { error: "Write one line about your week." });
+    const business = clean(body.business).slice(0, 60);
+    return json(res, 201, { drafts: planWeek(line, business) });
+  }
+
+  const m = url.pathname.match(/^\/api\/drafts\/([\w-]+)\/approve$/);
+  if (req.method === "POST" && m) {
+    const d = drafts.get(m[1]);
+    if (!d) return json(res, 404, { error: "Not found." });
+    d.status = "scheduled";
+    return json(res, 200, { draft: d });
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/approve-all") {
+    for (const d of drafts.values()) d.status = "scheduled";
+    return json(res, 200, { drafts: list() });
+  }
+
+  return json(res, 404, { error: "Not found." });
+}
+
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/healthz") { res.writeHead(200); return res.end("ok"); }
+  if (url.pathname.startsWith("/api/")) {
+    try { return await api(req, res, url); } catch (e) { return json(res, 500, { error: "Something went wrong." }); }
+  }
+
   let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname)));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   if (file.endsWith(path.sep)) file = path.join(file, "index.html");
@@ -28,78 +122,4 @@ const server = http.createServer((req, res) => {
   });
 });
 
-/* matching */
-const fans = new Map(); // id -> fan
-const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
-
-server.on("upgrade", (req, socket, head) => {
-  const url = new URL(req.url, "http://x");
-  const origin = req.headers.origin;
-  // Only accept connections from pages on this same site
-  if (url.pathname !== "/ws" || (origin && new URL(origin).host !== req.headers.host)) { socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, head, ws => wss.emit("connection", ws));
-});
-
-const send = (f, o) => { if (f && f.ws.readyState === 1) f.ws.send(JSON.stringify(o)); };
-const broadcastCount = () => { const n = fans.size; for (const f of fans.values()) send(f, { type: "online", n }); };
-const partnerOf = f => (f.st === "chat" ? fans.get(f.p) : null);
-
-function endChat(f, reason) {
-  if (f.st !== "chat") return;
-  const now = Date.now(), p = fans.get(f.p);
-  if (p && p.p === f.id) { Object.assign(p, { st: "ended", p: null, last: f.id, lastAt: now }); send(p, { type: "ended", reason }); }
-  Object.assign(f, { st: "idle", last: f.p, lastAt: now, p: null });
-}
-
-function match(f) {
-  const now = Date.now();
-  let best = null;
-  for (const b of fans.values()) {
-    if (b === f || b.st !== "search") continue;
-    if ((b.id === f.last && now - f.lastAt < REMATCH_GAP) || (b.last === f.id && now - b.lastAt < REMATCH_GAP)) continue;
-    if (!best || b.since < best.since) best = b;
-  }
-  if (!best) return;
-  f.st = best.st = "chat"; f.p = best.id; best.p = f.id;
-  send(f, { type: "matched", club: best.club });
-  send(best, { type: "matched", club: f.club });
-}
-
-wss.on("connection", ws => {
-  const f = { id: crypto.randomUUID(), ws, club: "", st: "idle", p: null, since: 0, last: null, lastAt: 0, win: 0, cnt: 0, alive: true };
-  fans.set(f.id, f);
-  broadcastCount();
-
-  ws.on("pong", () => { f.alive = true; });
-  ws.on("message", (raw, isBinary) => {
-    if (isBinary) return;
-    let m; try { m = JSON.parse(raw.toString()); } catch (e) { return; }
-    const now = Date.now();
-    if (now - f.win > 10000) { f.win = now; f.cnt = 0; }
-    if (++f.cnt > 40) return; // flood control: 40 actions per 10 seconds
-    f.alive = true;
-    switch (m && m.type) {
-      case "ping": send(f, { type: "pong" }); break;
-      case "find": endChat(f, "next"); f.club = clean(m.club); f.st = "search"; f.since = now; match(f); break;
-      case "cancel": if (f.st === "search") f.st = "idle"; break;
-      case "leave": endChat(f, "bye"); break;
-      case "msg": { const t = String(m.t || "").trim().slice(0, 500), p = partnerOf(f); if (t && p) send(p, { type: "msg", t }); break; }
-      case "typing": { const p = partnerOf(f); if (p) send(p, { type: "typing" }); break; }
-      case "q": { const p = partnerOf(f); if (p) { const i = crypto.randomInt(QN); send(f, { type: "q", i, mine: true }); send(p, { type: "q", i, mine: false }); } break; }
-    }
-  });
-  const gone = () => { if (!fans.has(f.id)) return; endChat(f, "left"); fans.delete(f.id); broadcastCount(); };
-  ws.on("close", gone);
-  ws.on("error", gone);
-});
-
-// Drop connections that stopped answering (phones going to sleep, lost signal)
-setInterval(() => {
-  for (const f of fans.values()) {
-    if (!f.alive) { f.ws.terminate(); continue; }
-    f.alive = false;
-    try { f.ws.ping(); } catch (e) {}
-  }
-}, 30000);
-
-server.listen(PORT, () => console.log("ChatBall on port " + PORT));
+server.listen(PORT, () => console.log(`Postazy running on port ${PORT}`));

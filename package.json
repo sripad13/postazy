@@ -1,16 +1,13 @@
 {
-  "name": "chatball",
-  "version": "1.0.0",
+  "name": "postazy",
+  "version": "0.1.0",
   "private": true,
-  "description": "Anonymous one-tap chat with a random football fan",
+  "description": "Postazy: write one line about your week, approve, and it's scheduled for every network.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "engines": {
     "node": ">=20"
-  },
-  "dependencies": {
-    "ws": "^8.23.1"
   }
 }
