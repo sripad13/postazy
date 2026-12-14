@@ -38,3 +38,9 @@ Open http://localhost:8787.
 ## Deploy
 
 Push to GitHub and create a Blueprint on Render from the repo. `render.yaml` sets it up.
+
+To serve it at `post.falsewinger.com`:
+
+1. In Render, open the `postazy` service, go to Settings, then Custom Domains, and add `post.falsewinger.com`.
+2. At the DNS provider for `falsewinger.com`, add a CNAME record: name `post`, target the `*.onrender.com` host Render shows for the service.
+3. Wait for Render to issue the TLS certificate. Then open https://post.falsewinger.com/healthz and expect `ok`.
