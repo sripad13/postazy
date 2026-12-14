@@ -4,7 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { facebookConfigured, scheduleFacebook } = require("./meta");
+const { facebookConfigured, getPages, scheduleFacebook } = require("./meta");
 
 const PORT = process.env.PORT || 8787;
 const PUBLIC = path.join(__dirname, "public");
@@ -65,7 +65,8 @@ function planWeek(line, business) {
 
 const list = () => [...drafts.values()].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
 
-// Approves one draft. Facebook drafts are scheduled with Meta when it is configured.
+// Approves one draft. Facebook drafts are scheduled on every linked Page when Meta is configured.
+// Pages that already succeeded are skipped on a retry, so nothing is posted twice.
 // Instagram needs an image, so those stay waiting with a reason. Returns true when the draft is scheduled.
 async function approve(d) {
   delete d.error;
@@ -74,10 +75,18 @@ async function approve(d) {
     return false;
   }
   if (d.network === "facebook" && facebookConfigured()) {
-    try {
-      d.metaId = await scheduleFacebook(d);
-    } catch (e) {
-      d.error = e.message;
+    d.metaIds = d.metaIds || {};
+    const failed = [];
+    for (const page of getPages()) {
+      if (d.metaIds[page.id]) continue;
+      try {
+        d.metaIds[page.id] = await scheduleFacebook(d, page);
+      } catch (e) {
+        failed.push(`${page.name}: ${e.message}`);
+      }
+    }
+    if (failed.length) {
+      d.error = "Not scheduled on " + failed.join("; ");
       return false;
     }
   }

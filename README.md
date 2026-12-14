@@ -32,12 +32,13 @@ Open http://localhost:8787.
 
 ## Meta (Facebook) setup
 
-Approving a Facebook draft creates a scheduled post on the Page, at the draft's time. Set two environment variables:
+Approving a Facebook draft creates a scheduled post on every linked Page, at the draft's time. Set one environment variable:
 
-- `META_PAGE_ID`: the Facebook Page id.
-- `META_PAGE_TOKEN`: a Page access token with permission to publish to the Page.
+- `META_PAGES`: a JSON list of Pages, each with the Page `id`, a `name` for messages, and its Page access token, for example `[{"id":"123","name":"Sripad","token":"EAA..."}]`.
 
-Without them, approved Facebook drafts are only marked as scheduled inside Postazy.
+If a Page fails, the draft shows which one and stays waiting. Approving again only retries the Pages that failed, so no Page gets the same post twice.
+
+Without `META_PAGES`, approved Facebook drafts are only marked as scheduled inside Postazy.
 
 Instagram drafts are not posted yet. Instagram needs an image or video for every post, and Postazy doesn't add one. Approving an Instagram draft shows that reason on the row.
 
