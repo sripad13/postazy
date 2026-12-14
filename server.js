@@ -4,6 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { facebookConfigured, scheduleFacebook } = require("./meta");
 
 const PORT = process.env.PORT || 8787;
 const PUBLIC = path.join(__dirname, "public");
@@ -64,6 +65,26 @@ function planWeek(line, business) {
 
 const list = () => [...drafts.values()].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
 
+// Approves one draft. Facebook drafts are scheduled with Meta when it is configured.
+// Instagram needs an image, so those stay waiting with a reason. Returns true when the draft is scheduled.
+async function approve(d) {
+  delete d.error;
+  if (d.network === "instagram") {
+    d.error = "Instagram posts need an image, which Postazy doesn't add yet.";
+    return false;
+  }
+  if (d.network === "facebook" && facebookConfigured()) {
+    try {
+      d.metaId = await scheduleFacebook(d);
+    } catch (e) {
+      d.error = e.message;
+      return false;
+    }
+  }
+  d.status = "scheduled";
+  return true;
+}
+
 function json(res, code, body) {
   res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   res.end(JSON.stringify(body));
@@ -93,12 +114,12 @@ async function api(req, res, url) {
   if (req.method === "POST" && m) {
     const d = drafts.get(m[1]);
     if (!d) return json(res, 404, { error: "Not found." });
-    d.status = "scheduled";
-    return json(res, 200, { draft: d });
+    const ok = await approve(d);
+    return json(res, ok ? 200 : 502, { draft: d });
   }
 
   if (req.method === "POST" && url.pathname === "/api/approve-all") {
-    for (const d of drafts.values()) d.status = "scheduled";
+    for (const d of drafts.values()) if (d.status !== "scheduled") await approve(d);
     return json(res, 200, { drafts: list() });
   }
 

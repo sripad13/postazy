@@ -6,3 +6,8 @@ services:
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /healthz
+    envVars:
+      - key: META_PAGE_ID        # Facebook Page id, set in the Render dashboard
+        sync: false
+      - key: META_PAGE_TOKEN     # Page access token, set in the Render dashboard (never commit it)
+        sync: false

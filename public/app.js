@@ -26,6 +26,7 @@
       const meta = document.createElement("span");
       meta.className = "meta";
       meta.textContent = d.status === "scheduled" ? "Scheduled · " + when(d.scheduledFor) : "Waiting for you · " + when(d.scheduledFor);
+      if (d.error) meta.textContent += " · " + d.error;
 
       const btn = document.createElement("button");
       btn.className = "btn ghost small";
@@ -49,11 +50,10 @@
     return body;
   }
 
+  // A failed approval comes back as an error on the draft, so the list is always reloaded and the reason shows on its row.
   async function approveOne(id) {
-    try {
-      await call("api/drafts/" + id + "/approve", { method: "POST" });
-      render((await call("api/drafts")).drafts);
-    } catch (e) { err.hidden = false; err.textContent = e.message; }
+    try { await call("api/drafts/" + id + "/approve", { method: "POST" }); } catch (e) { /* reason is shown on the row */ }
+    render((await call("api/drafts")).drafts);
   }
 
   form.addEventListener("submit", async (event) => {
